@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="sl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Teleprompter</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;700&family=Inter+Tight:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a quiet, dependable studio tool — nothing competes with the words.
+   IDEA: the black glass of a broadcast prompter hood, with its reading-line arrows and a red tally light.
+   PICTURE: the scrolling script itself, full-bleed, with a cue line and a dimmed "already read" zone.
+   COLOUR and TYPE: studio black, warm paper-white text, tally red accent; Golos Text (Latin + Cyrillic) for the script, Inter Tight for controls.
+   LAYOUT: thin status strip on top, the stage filling the screen, one control rail at the bottom; editor and settings slide over. */
+:root{color-scheme:dark;--bg:#0b0b0c;--panel:#161618;--panel2:#1f1f22;--ink:#f4f1ea;--dim:#8d8b86;--line:#2c2c30;--red:#ff3b30;--fs:56px;--lh:1.35;--w:70%;--tx:#f4f1ea}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Inter Tight",system-ui,sans-serif;overflow:hidden;display:grid;grid-template-rows:auto 1fr auto;height:100dvh}
+button,input,select,textarea{font:inherit;color:inherit}
+button{background:var(--panel2);border:1px solid var(--line);border-radius:10px;min-height:44px;min-width:44px;padding:0 12px;display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer}
+button:hover{background:#29292d}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.top{display:flex;align-items:center;gap:14px;padding:8px max(3vw,14px);border-bottom:1px solid var(--line);position:relative;transition:opacity .4s}
+.top h1{font-size:17px;font-weight:600;margin:0;white-space:nowrap}
+.tally{display:inline-flex;align-items:center;gap:8px;font-size:14px;color:var(--dim);white-space:nowrap}
+.tally i{width:10px;height:10px;border-radius:50%;background:#3a3a3e}
+.playing .tally i{background:var(--red);box-shadow:0 0 12px var(--red)}
+.playing .tally{color:var(--ink)}
+.times{margin-left:auto;font-variant-numeric:tabular-nums;font-size:14px;color:var(--dim);white-space:nowrap}
+.times b{color:var(--ink);font-weight:500}
+.lang{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;flex:none}
+.lang button{border:0;border-radius:0;min-width:44px;padding:0 10px;font-size:14px;font-weight:500;background:transparent}
+.lang button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.prog{position:absolute;left:0;bottom:-1px;height:2px;background:var(--red);width:0}
+#stage{position:relative;overflow:hidden;touch-action:none;cursor:pointer;user-select:none}
+#flip{position:absolute;inset:0;-webkit-mask-image:linear-gradient(transparent,#000 8%,#000 90%,transparent);mask-image:linear-gradient(transparent,#000 8%,#000 90%,transparent)}
+#txt{width:var(--w);margin:0 auto;font:700 var(--fs)/var(--lh) "Golos Text",system-ui,sans-serif;color:var(--tx);will-change:transform;overflow-wrap:break-word}
+#txt p{margin:0 0 .7em}
+#txt .note{color:var(--red);font-size:.6em;font-weight:400;vertical-align:middle}
+.al-center #txt{text-align:center}
+.shade{position:absolute;left:0;right:0;top:0;pointer-events:none;background:linear-gradient(var(--bg),rgba(11,11,12,.5))}
+.cue{position:absolute;left:0;right:0;height:0;pointer-events:none}
+.cue::before,.cue::after{content:"";position:absolute;top:-12px;border:12px solid transparent}
+.cue::before{left:0;border-left:18px solid var(--red)}
+.cue::after{right:0;border-right:18px solid var(--red)}
+.cue span{position:absolute;left:24px;right:24px;border-top:1px dashed rgba(255,59,48,.35)}
+#count{position:absolute;inset:0;display:grid;place-items:center;font:700 clamp(96px,22vw,220px)/1 "Inter Tight",sans-serif;color:var(--red);background:rgba(11,11,12,.7);pointer-events:none}
+#hint{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);max-width:calc(100% - 24px);text-align:center;font-size:14px;color:var(--dim);background:var(--panel);border:1px solid var(--line);padding:6px 14px;border-radius:14px;pointer-events:none;transition:opacity .3s}
+.playing #hint{opacity:0}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px max(3vw,14px);border-top:1px solid var(--line);background:var(--panel);transition:opacity .4s}
+.grp{display:flex;align-items:center;gap:4px}
+.grp output{min-width:60px;text-align:center;font-variant-numeric:tabular-nums;font-size:14px;line-height:1.2}
+.grp output small{display:block;color:var(--dim);font-size:13px}
+#play{background:var(--red);border-color:var(--red);color:#fff;min-width:64px}
+#play:hover{background:#ff5247}
+.sp{flex:1}
+.playing.idle .bar,.playing.idle .top{opacity:0}
+.playing.idle{cursor:none}
+.sheet{position:absolute;z-index:5;background:var(--panel);border:1px solid var(--line)}
+#ed{inset:0;display:grid;grid-template-rows:auto 1fr auto;border:0}
+#ed header,#ed footer{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:12px max(3vw,14px)}
+#ed header h2{font-size:20px;margin:0;font-weight:600}
+#ed header p{margin:0;color:var(--dim);font-size:14px}
+#ed textarea{width:100%;height:100%;resize:none;border:0;border-block:1px solid var(--line);background:var(--bg);color:var(--ink);padding:20px max(3vw,14px);font:400 19px/1.6 "Golos Text",system-ui,sans-serif;outline:none}
+#ed .stats{color:var(--dim);font-size:14px;font-variant-numeric:tabular-nums}
+#ed .stats b{color:var(--ink);font-weight:500}
+.primary{background:var(--red);border-color:var(--red);color:#fff;font-weight:600}
+.primary:hover{background:#ff5247}
+#set{right:max(3vw,14px);bottom:calc(100% + 8px);width:min(380px,calc(100vw - 28px));border-radius:14px;padding:16px;box-shadow:0 20px 60px rgba(0,0,0,.6);max-height:70dvh;overflow:auto}
+#set h3{margin:0 0 10px;font-size:15px;font-weight:600}
+#set label{display:grid;grid-template-columns:1fr auto;gap:4px 10px;font-size:14px;margin-bottom:12px}
+#set label input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--red);height:28px}
+#set label span:last-child{color:var(--dim);font-variant-numeric:tabular-nums}
+.row{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.row button{flex:1;font-size:14px}
+#cols{display:grid;grid-template-columns:1fr 1fr}
+.sw{flex:none;width:22px;height:22px;border-radius:50%;border:1px solid var(--line)}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13px;color:var(--dim);margin:14px 0 0;padding-top:12px;border-top:1px solid var(--line)}
+dt{color:var(--ink)}dd{margin:0}
+.foot{position:relative}
+[hidden]{display:none!important}
+@media(max-width:600px){.top{gap:10px}.top h1{display:none}.bar{gap:6px}.lbl{display:none}.sp{display:none}#hint{font-size:13px}}
+@media(prefers-reduced-motion:reduce){.top,.bar,#hint{transition:none}}
+</style>
+</head>
+<body>
+<div class="top">
+  <h1 data-i="app">Teleprompter</h1>
+  <span class="tally"><i></i><span id="state"></span></span>
+  <span class="times"><b id="el">0:00</b> · <span data-i="left">še</span> <b id="rem">0:00</b></span>
+  <div class="lang" role="group" data-ia="lang">
+    <button data-l="sl" title="Slovenščina">SL</button><button data-l="uk" title="Українська">UA</button>
+  </div>
+  <div class="prog" id="prog"></div>
+</div>
+
+<main id="stage" data-ia="stage">
+  <div id="flip">
+    <div id="txt"></div>
+    <div class="shade" id="shade"></div>
+    <div class="cue" id="cue"><span></span></div>
+  </div>
+  <div id="count" hidden>3</div>
+  <div id="hint" data-i="hint"></div>
+</main>
+
+<div class="foot">
+  <div class="bar">
+    <button id="edit" data-it="editT"><svg class="i" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13 7 4 4"/></svg><span class="lbl" data-i="edit"></span></button>
+    <button id="reset" data-it="resetT" data-ia="reset"><svg class="i" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.7"/><path d="M4 4v5h5"/></svg></button>
+    <button id="play" data-it="playT"><svg class="i" viewBox="0 0 24 24" id="pi"></svg></button>
+    <span class="sp"></span>
+    <div class="grp" data-it="speedT">
+      <button id="s-" data-ia="slower">−</button>
+      <output id="sv">3<small data-i="speed"></small></output>
+      <button id="s+" data-ia="faster">+</button>
+    </div>
+    <div class="grp" data-it="sizeT">
+      <button id="f-" data-ia="smaller"><small>A</small></button>
+      <output id="fv">56<small data-i="font"></small></output>
+      <button id="f+" data-ia="bigger"><b>A</b></button>
+    </div>
+    <button id="mx" aria-pressed="false" data-it="mirrorT"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v18"/><path d="M9 7 4 12l5 5z"/><path d="m15 7 5 5-5 5z"/></svg><span class="lbl" data-i="mirror"></span></button>
+    <button id="fs" data-it="fullT" data-ia="full"><svg class="i" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    <button id="cfg" aria-expanded="false" data-it="settings" data-ia="settings"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
+  </div>
+
+  <section class="sheet" id="set" hidden data-ia="settings">
+    <h3 data-i="setH"></h3>
+    <label><span data-i="width"></span><span id="wv"></span><input type="range" id="w" min="40" max="100" step="5"></label>
+    <label><span data-i="cue"></span><span id="cv"></span><input type="range" id="c" min="15" max="60" step="1"></label>
+    <label><span data-i="lh"></span><span id="lv"></span><input type="range" id="l" min="1.1" max="2" step="0.05"></label>
+    <div class="row" role="group" data-ia="align">
+      <button id="al-left" data-i="left2"></button><button id="al-center" data-i="center"></button>
+    </div>
+    <div class="row" role="group" data-ia="color" id="cols"></div>
+    <div class="row">
+      <button id="my" aria-pressed="false" data-i="mirrorV"></button>
+      <button id="cd" aria-pressed="true" data-i="countdown"></button>
+    </div>
+    <dl>
+      <dt data-i="space"></dt><dd data-i="kPlay"></dd>
+      <dt>↑ ↓</dt><dd data-i="kSpeed"></dd>
+      <dt>← →</dt><dd data-i="kJump"></dd>
+      <dt>+ −</dt><dd data-i="kSize"></dd>
+      <dt>Home</dt><dd data-i="kHome"></dd>
+      <dt>E · M · F</dt><dd data-i="kLetters"></dd>
+    </dl>
+  </section>
+</div>
+
+<section class="sheet" id="ed" hidden data-ia="editor">
+  <header>
+    <h2 data-i="text"></h2>
+    <p data-i="help"></p>
+  </header>
+  <textarea id="ta" spellcheck="true"></textarea>
+  <footer>
+    <span class="stats" id="stats"></span>
+    <span class="sp"></span>
+    <button id="clr" data-i="clear"></button>
+    <button id="done" class="primary" data-i="done"></button>
+  </footer>
+</section>
+
+<script>
+{
+const $=s=>document.getElementById(s);
+const KEY='teleprompter-v1';
+const SAMPLES={
+sl:`Dober večer in hvala, ker ste se nam pridružili.
+
+Letos smo si zadali preprost cilj: da bi vsaka družina v naši občini imela do najbližjega parka manj kot deset minut hoje.
+
+[pavza]
+
+Danes lahko povem, da smo ta cilj skoraj dosegli. Uredili smo štiri nove zelene površine, posadili več kot tristo dreves in obnovili pešpoti ob reki.
+
+A številke povedo le del zgodbe. Pravo zgodbo pripovedujejo otroci, ki se po šoli igrajo zunaj, in starejši sosedje, ki se spet srečujejo na klopeh.
+
+[pogled v kamero]
+
+Prihodnje leto nadaljujemo. Skupaj bomo poskrbeli, da bo naš kraj prijazen za vse generacije.
+
+Hvala lepa in lep večer še naprej.`,
+uk:`Добрий вечір і дякуємо, що ви з нами.
+
+Цього року ми поставили собі просту мету: щоб кожна родина в нашій громаді мала найближчий парк не далі, ніж за десять хвилин пішки.
+
+[пауза]
+
+Сьогодні я можу сказати, що ми майже досягли цієї мети. Ми облаштували чотири нові зелені зони, висадили понад триста дерев і оновили пішохідні доріжки вздовж річки.
+
+Але цифри розповідають лише частину історії. Справжню історію розповідають діти, які після школи граються надворі, і старші сусіди, які знову зустрічаються на лавках.
+
+[погляд у камеру]
+
+Наступного року ми продовжимо. Разом ми зробимо наше місто привітним для всіх поколінь.
+
+Щиро дякую і гарного вечора.`};
+const T={
+sl:{app:'Teleprompter',left:'še',lang:'Jezik',stage:'Bralnik besedila',hint:'Klik ali preslednica za začetek · povleci za premik',
+  edit:'Uredi',editT:'Uredi besedilo (E)',reset:'Na začetek',resetT:'Na začetek (Home)',play:'Predvajaj',pause:'Pavza',playT:'Predvajaj / pavza (preslednica)',
+  speed:'hitrost',speedT:'Hitrost (↑ ↓)',slower:'Počasneje',faster:'Hitreje',font:'pisava',sizeT:'Velikost pisave (+ −)',smaller:'Manjša pisava',bigger:'Večja pisava',
+  mirror:'Zrcali',mirrorT:'Zrcali vodoravno (M)',full:'Celozaslonsko',fullT:'Celozaslonsko (F)',settings:'Nastavitve',setH:'Nastavitve bralnika',
+  width:'Širina besedila',cue:'Položaj bralne črte',fromTop:'od vrha',lh:'Razmik vrstic',align:'Poravnava',left2:'Levo',center:'Sredinsko',color:'Barva besedila',
+  white:'Bela',yellow:'Rumena',green:'Zelena',blue:'Modra',mirrorV:'Zrcali navpično',countdown:'Odštevanje 3‑2‑1',
+  space:'Preslednica',kPlay:'predvajaj / pavza',kSpeed:'hitreje / počasneje',kJump:'skok nazaj / naprej',kSize:'velikost pisave',kHome:'na začetek',kLetters:'uredi · zrcali · celozaslonsko',
+  editor:'Urejevalnik besedila',text:'Besedilo',help:'Prazna vrstica začne nov odstavek. Opombe v [oglatih oklepajih] se izpišejo rdeče.',
+  ph:'Prilepi ali napiši svoje besedilo …',clear:'Počisti',done:'V bralnik',empty:'Ni besedila — klikni Uredi.',
+  stopped:'Ustavljeno',running:'Teče',end:'Konec',stats:(w,d)=>`Besed: <b>${w}</b> · približno <b>${d}</b> branja pri 140 besedah na minuto`},
+uk:{app:'Телесуфлер',left:'ще',lang:'Мова',stage:'Область суфлера',hint:'Клацніть або натисніть пробіл, щоб почати · перетягніть, щоб прокрутити',
+  edit:'Редагувати',editT:'Редагувати текст (E)',reset:'На початок',resetT:'На початок (Home)',play:'Відтворити',pause:'Пауза',playT:'Відтворити / пауза (пробіл)',
+  speed:'швидкість',speedT:'Швидкість (↑ ↓)',slower:'Повільніше',faster:'Швидше',font:'шрифт',sizeT:'Розмір шрифту (+ −)',smaller:'Менший шрифт',bigger:'Більший шрифт',
+  mirror:'Дзеркало',mirrorT:'Віддзеркалити горизонтально (M)',full:'На весь екран',fullT:'На весь екран (F)',settings:'Налаштування',setH:'Налаштування суфлера',
+  width:'Ширина тексту',cue:'Положення лінії читання',fromTop:'від верху',lh:'Міжрядковий інтервал',align:'Вирівнювання',left2:'Ліворуч',center:'По центру',color:'Колір тексту',
+  white:'Білий',yellow:'Жовтий',green:'Зелений',blue:'Блакитний',mirrorV:'Віддзеркалити вертикально',countdown:'Відлік 3‑2‑1',
+  space:'Пробіл',kPlay:'відтворити / пауза',kSpeed:'швидше / повільніше',kJump:'назад / вперед',kSize:'розмір шрифту',kHome:'на початок',kLetters:'редагувати · дзеркало · на весь екран',
+  editor:'Редактор тексту',text:'Текст',help:'Порожній рядок починає новий абзац. Примітки у [квадратних дужках] показуються червоним.',
+  ph:'Вставте або напишіть свій текст …',clear:'Очистити',done:'До суфлера',empty:'Немає тексту — натисніть «Редагувати».',
+  stopped:'Зупинено',running:'Триває',end:'Кінець',stats:(w,d)=>`Слів: <b>${w}</b> · читання приблизно <b>${d}</b> (140 слів за хвилину)`}};
+const COLS=[['#f4f1ea','white'],['#ffe066','yellow'],['#7ee0a6','green'],['#8fd3ff','blue']];
+let lang0='sl';try{if(/^(uk|ru)/i.test(navigator.language))lang0='uk'}catch(e){}
+const DEF={lang:lang0,text:SAMPLES[lang0],speed:3,size:56,width:75,cue:35,lh:1.35,mx:false,my:false,count:true,align:'left',color:COLS[0][0]};
+if(innerWidth<600){DEF.size=36;DEF.width=92}
+let st=Object.assign({},DEF);
+try{Object.assign(st,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
+if(!T[st.lang])st.lang='sl';
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
+
+const stage=$('stage'),flip=$('flip'),txt=$('txt'),body=document.body,ta=$('ta');
+let pos=0,max=0,playing=false,last=0,elapsed=0,cdTimer=null,stateKey='stopped';
+const t=k=>T[st.lang][k];
+const esc=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=s=>{s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=String(s%60).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${x}`:`${m}:${x}`};
+const pxps=()=>st.speed*st.size*0.2;
+
+function i18n(){
+  document.documentElement.lang=st.lang;ta.lang=st.lang;ta.placeholder=t('ph');
+  for(const e of document.querySelectorAll('[data-i]'))e.textContent=t(e.dataset.i);
+  for(const e of document.querySelectorAll('[data-it]'))e.title=t(e.dataset.it);
+  for(const e of document.querySelectorAll('[data-ia]'))e.setAttribute('aria-label',t(e.dataset.ia));
+  for(const b of document.querySelectorAll('.lang button'))b.setAttribute('aria-pressed',b.dataset.l===st.lang);
+  $('cols').innerHTML=COLS.map(([c,n])=>`<button data-c="${c}" aria-pressed="${c===st.color}"><span class="sw" style="background:${c}"></span>${t(n)}</button>`).join('');
+  for(const b of $('cols').children)b.onclick=()=>{st.color=b.dataset.c;apply()};
+  $('cv').textContent=st.cue+' % '+t('fromTop');
+  setState(stateKey);setPlayIcon(playing||!!cdTimer);stats();
+}
+function setLang(l){
+  if(l===st.lang)return;
+  if(st.text.trim()===SAMPLES[st.lang].trim()){st.text=SAMPLES[l];pos=0;elapsed=0}
+  if(!$('ed').hidden&&ta.value.trim()===SAMPLES[st.lang].trim())ta.value=SAMPLES[l];
+  st.lang=l;save();i18n();render();
+}
+function render(){
+  const paras=st.text.trim().split(/\n\s*\n/).filter(Boolean);
+  txt.innerHTML=paras.length?paras.map(p=>'<p>'+esc(p.trim()).replace(/\[([^\]\n]+)\]/g,'<span class="note">[$1]</span>').replace(/\n/g,'<br>')+'</p>').join(''):`<p class="note">${esc(t('empty'))}</p>`;
+  txt.lang=/[Ѐ-ӿ]/.test(st.text)?'uk':'sl';
+  measure(true);
+}
+function apply(keep=true){
+  const r=document.documentElement.style;
+  r.setProperty('--fs',st.size+'px');r.setProperty('--lh',st.lh);r.setProperty('--w',st.width+'%');r.setProperty('--tx',st.color);
+  flip.style.transform=`scale(${st.mx?-1:1},${st.my?-1:1})`;
+  body.classList.toggle('al-center',st.align==='center');
+  $('sv').firstChild.nodeValue=st.speed;$('fv').firstChild.nodeValue=st.size;
+  $('wv').textContent=st.width+' %';$('cv').textContent=st.cue+' % '+t('fromTop');$('lv').textContent=st.lh.toFixed(2);
+  $('w').value=st.width;$('c').value=st.cue;$('l').value=st.lh;
+  $('mx').setAttribute('aria-pressed',st.mx);$('my').setAttribute('aria-pressed',st.my);$('cd').setAttribute('aria-pressed',st.count);
+  $('al-left').setAttribute('aria-pressed',st.align==='left');$('al-center').setAttribute('aria-pressed',st.align==='center');
+  for(const b of $('cols').children)b.setAttribute('aria-pressed',b.dataset.c===st.color);
+  save();measure(keep);
+}
+function measure(keep){
+  const ratio=max?pos/max:0,H=stage.clientHeight,cueY=H*st.cue/100;
+  txt.style.paddingTop=Math.max(0,cueY-st.size*st.lh/2)+'px';
+  txt.style.paddingBottom=(H-cueY)+'px';
+  $('cue').style.top=cueY+'px';$('shade').style.height=Math.max(0,cueY-st.size*st.lh*0.6)+'px';
+  max=Math.max(0,txt.offsetHeight-H);
+  pos=keep?ratio*max:Math.min(pos,max);
+  draw();
+}
+function draw(){
+  txt.style.transform=`translate3d(0,${-pos}px,0)`;
+  $('prog').style.width=(max?pos/max*100:0)+'%';
+  $('el').textContent=fmt(elapsed);$('rem').textContent=fmt((max-pos)/pxps());
+}
+function tick(now){
+  if(!playing)return;
+  const dt=Math.min((now-last)/1000,0.1);last=now;
+  pos+=pxps()*dt;elapsed+=dt;
+  if(pos>=max){pos=max;draw();pause();return}
+  draw();requestAnimationFrame(tick);
+}
+function setState(k){stateKey=k;$('state').textContent=t(k)}
+function setPlayIcon(on){
+  $('pi').innerHTML=on?'<rect x="6" y="5" width="4" height="14" fill="currentColor"/><rect x="14" y="5" width="4" height="14" fill="currentColor"/>':'<path d="M7 5v14l12-7z" fill="currentColor"/>';
+  $('play').setAttribute('aria-label',t(on?'pause':'play'));
+}
+function start(){
+  if(pos>=max-1){pos=0;elapsed=0}
+  body.classList.add('playing');setState('running');setPlayIcon(true);wake();
+  playing=true;last=performance.now();requestAnimationFrame(tick);
+}
+function play(){
+  if(playing||cdTimer){pause();return}
+  if(!st.count){start();return}
+  let n=3;const c=$('count');c.hidden=false;c.textContent=n;setPlayIcon(true);
+  cdTimer=setInterval(()=>{n--;if(n>0)c.textContent=n;else{clearInterval(cdTimer);cdTimer=null;c.hidden=true;start()}},800);
+}
+function pause(){
+  if(cdTimer){clearInterval(cdTimer);cdTimer=null;$('count').hidden=true}
+  playing=false;body.classList.remove('playing','idle');setState(pos>=max&&max>0?'end':'stopped');setPlayIcon(false);
+}
+const nudge=d=>{pos=Math.min(max,Math.max(0,pos+d));draw()};
+const speed=d=>{st.speed=Math.min(15,Math.max(0.5,Math.round((st.speed+d)*2)/2));apply()};
+const size=d=>{st.size=Math.min(140,Math.max(24,st.size+d));apply()};
+const reset=()=>{pos=0;elapsed=0;pause();draw()};
+const fullscreen=()=>{try{const d=document;(d.fullscreenElement?d.exitFullscreen():d.documentElement.requestFullscreen()).catch(()=>{})}catch(e){}};
+
+let idleT;
+function wake(){body.classList.remove('idle');clearTimeout(idleT);if(playing||cdTimer)idleT=setTimeout(()=>{if(playing&&$('set').hidden)body.classList.add('idle')},2500)}
+addEventListener('pointermove',wake);
+
+/* stage: tap toggles, drag and wheel move */
+let drag=null;
+stage.addEventListener('pointerdown',e=>{drag={y:e.clientY,p:pos,moved:false};stage.setPointerCapture(e.pointerId)});
+stage.addEventListener('pointermove',e=>{if(!drag)return;const dy=e.clientY-drag.y;if(Math.abs(dy)>6)drag.moved=true;if(drag.moved){pos=Math.min(max,Math.max(0,drag.p-dy*(st.my?-1:1)));draw()}});
+stage.addEventListener('pointerup',()=>{if(drag&&!drag.moved){closeSet();play()}drag=null});
+stage.addEventListener('pointercancel',()=>drag=null);
+stage.addEventListener('wheel',e=>{e.preventDefault();nudge(e.deltaY*(st.my?-1:1))},{passive:false});
+
+/* controls */
+$('play').onclick=play;$('reset').onclick=reset;$('fs').onclick=fullscreen;
+$('s-').onclick=()=>speed(-0.5);$('s+').onclick=()=>speed(0.5);
+$('f-').onclick=()=>size(-4);$('f+').onclick=()=>size(4);
+$('mx').onclick=()=>{st.mx=!st.mx;apply()};$('my').onclick=()=>{st.my=!st.my;apply()};
+$('cd').onclick=()=>{st.count=!st.count;apply()};
+$('al-left').onclick=()=>{st.align='left';apply()};$('al-center').onclick=()=>{st.align='center';apply()};
+$('w').oninput=e=>{st.width=+e.target.value;apply()};
+$('c').oninput=e=>{st.cue=+e.target.value;apply()};
+$('l').oninput=e=>{st.lh=+e.target.value;apply()};
+for(const b of document.querySelectorAll('.lang button'))b.onclick=()=>setLang(b.dataset.l);
+
+const closeSet=()=>{$('set').hidden=true;$('cfg').setAttribute('aria-expanded','false')};
+$('cfg').onclick=e=>{e.stopPropagation();const s=$('set');s.hidden=!s.hidden;$('cfg').setAttribute('aria-expanded',!s.hidden)};
+document.addEventListener('pointerdown',e=>{if(!$('set').hidden&&!$('set').contains(e.target)&&e.target.closest('#cfg')===null)closeSet()});
+
+/* editor */
+function stats(){const w=(ta.value.match(/[^\s\[\]]+/g)||[]).length;$('stats').innerHTML=t('stats')(w.toLocaleString(st.lang==='uk'?'uk-UA':'sl-SI'),fmt(w/140*60))}
+function openEd(){pause();closeSet();ta.value=st.text;stats();$('ed').hidden=false;ta.focus()}
+function closeEd(){st.text=ta.value;save();$('ed').hidden=true;pos=0;elapsed=0;render()}
+let saveT;ta.oninput=()=>{stats();clearTimeout(saveT);saveT=setTimeout(()=>{st.text=ta.value;save()},400)};
+$('edit').onclick=openEd;$('done').onclick=closeEd;
+$('clr').onclick=()=>{ta.value='';stats();ta.focus()};
+
+/* keyboard: letters by physical key, so E/M/F also work on a Ukrainian layout */
+addEventListener('keydown',e=>{
+  if(e.target===ta){if(e.key==='Escape')closeEd();return}
+  if(!$('ed').hidden||e.metaKey||e.ctrlKey||e.altKey)return;
+  if(e.target.tagName==='INPUT'&&/Arrow/.test(e.key))return;
+  const line=st.size*st.lh;
+  const byKey={' ':play,ArrowUp:()=>speed(0.5),ArrowDown:()=>speed(-0.5),ArrowLeft:()=>nudge(-line*3),ArrowRight:()=>nudge(line*3),
+    Home:reset,'+':()=>size(4),'=':()=>size(4),'-':()=>size(-4),Escape:closeSet};
+  const byCode={KeyE:openEd,KeyM:()=>{st.mx=!st.mx;apply()},KeyF:fullscreen,NumpadAdd:()=>size(4),NumpadSubtract:()=>size(-4)};
+  const k=byCode[e.code]||byKey[e.key];
+  if(k){e.preventDefault();k();wake()}
+});
+
+const ro=new ResizeObserver(()=>measure(true));ro.observe(stage);
+i18n();apply(false);render();
+document.fonts&&document.fonts.ready.then(()=>measure(true));
+}
+</script>
+</body>
+</html>
